@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Viking Depot Status</title>
+<title>Depot Status</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -35,8 +35,8 @@ button{cursor:pointer}
 </style>
 <section id="vSign" class="hide">
   <div class="bars" aria-hidden="true"></div>
-  <h1>Viking depot status</h1>
-  <p>Planner view of Viking orders and label scans.</p>
+  <h1>Depot status</h1>
+  <p>Planner view of orders and label scans, all customers.</p>
   <form id="signForm" novalidate>
     <label class="field"><input id="fCode" type="password" placeholder="Planner code" autocomplete="current-password"></label>
     <button class="primary" id="signBtn">Open</button>
@@ -64,12 +64,13 @@ button{cursor:pointer}
 </style>
 <section id="vMain" class="wrap hide">
   <header class="top">
-    <div><h1>Viking orders: depot status</h1><div class="meta" id="meta"></div></div>
+    <div><h1>Orders: depot status</h1><div class="meta" id="meta"></div></div>
     <div class="tb"><button class="btn" id="csvBtn">Download CSV</button><button class="btn" id="reload">Reload</button><button class="btn" id="out">Sign out</button></div>
   </header>
   <div class="tiles" id="tiles"></div>
   <div class="filters">
     <input id="q" type="search" placeholder="Search order, customer, postcode, product">
+    <select id="fCo" aria-label="Customer"><option value="">All customers</option></select>
     <select id="fStatus" aria-label="SmartRoutes status"><option value="">All SmartRoutes statuses</option></select>
     <select id="fPlan" aria-label="Plan"><option value="">Any plan</option><option value="driver">On a driver plan/route</option><option value="holding">Holding plan only</option><option value="none">Not in a plan</option></select>
     <select id="fAge" aria-label="Age"><option value="">Any age</option><option value="7">Over 7 days old</option><option value="14">Over 14 days old</option><option value="30">Over 30 days old</option></select>
@@ -78,7 +79,7 @@ button{cursor:pointer}
 
 <style>
 .tw{background:var(--card);border:2px solid var(--ink);border-radius:14px;overflow:auto;max-height:calc(100vh - 140px)}
-table{border-collapse:collapse;width:100%;min-width:1040px}
+table{border-collapse:collapse;width:100%;min-width:1140px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{position:sticky;top:0;background:#111;color:#fff;font-weight:600;font-size:13px;white-space:nowrap;cursor:pointer;user-select:none;z-index:1}
 th[aria-sort=ascending]::after{content:" ▲"}th[aria-sort=descending]::after{content:" ▼"}
@@ -122,7 +123,7 @@ const CATS={
   check:{label:"Check status",c:"var(--red)",hint:"Delivered/cancelled in SmartRoutes but in depot"}
 };
 const STATUS_C={OPEN:"#0a6f63",ROUTED:"#1d5fd1",UNDELIVERED:"#b45309",DELIVERED:"#5d6463"};
-const holding=p=>/viking|total contract/i.test(p.name||"");
+const holding=p=>/viking|total contract|on hold|not received|expected|need to find|not found/i.test(p.name||"");
 const today=new Date(); today.setHours(0,0,0,0);
 const days=d=>{if(!d)return null;const t=new Date(d+"T00:00:00");return isNaN(t)?null:Math.round((today-t)/864e5)};
 const fmtDay=d=>{if(!d)return "";const t=new Date(d+"T00:00:00");return isNaN(t)?d:t.toLocaleDateString([], {day:"numeric",month:"short"})};
@@ -155,6 +156,10 @@ function build(){
     const last=sc.map(s=>s.taken_at).sort().pop();
     return {...o,cat:classify(o),plan:p,age:days(o.created),scansList:sc.sort((a,b)=>a.taken_at<b.taken_at?-1:1),lastScanTs:last||"",scanned:Math.min(o.scan_count||0,o.boxes||o.scan_count||0)};
   });
+  const cc={};rows.forEach(r=>cc[r.co]=(cc[r.co]||0)+1);
+  const keep=$("fCo").value;
+  $("fCo").innerHTML='<option value="">All customers</option>'+Object.entries(cc).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<option value="${esc(c)}">${esc(c)} (${n})</option>`).join("");
+  $("fCo").value=keep;
   const sts=[...new Set(rows.map(r=>r.status))].sort();
   $("fStatus").innerHTML='<option value="">All SmartRoutes statuses</option>'+sts.map(s=>`<option>${esc(s)}</option>`).join("");
   const g=data.snapshot?.generated_at, lastScan=(data.scans||[]).map(s=>s.taken_at).sort().pop();
@@ -163,22 +168,23 @@ function build(){
 }
 
 const COLS=[
-  {k:"n",t:"Order"},{k:"name",t:"Customer"},{k:"pc",t:"Postcode"},{k:"status",t:"SmartRoutes"},
+  {k:"n",t:"Order"},{k:"co",t:"Company"},{k:"name",t:"Customer"},{k:"pc",t:"Postcode"},{k:"status",t:"SmartRoutes"},
   {k:"age",t:"Age",num:1},{k:"scanned",t:"Boxes in depot",num:1},{k:"last_scanned",t:"Last scanned"},{k:"plan",t:"Plan / route"},{k:"cat",t:"Depot status"}
 ];
 $("hdr").innerHTML=COLS.map(c=>`<th data-k="${c.k}" scope="col">${c.t}</th>`).join("");
 $("hdr").addEventListener("click",e=>{const th=e.target.closest("th");if(!th)return;const k=th.dataset.k;sortDir=sortK===k?-sortDir:(k==="age"||k==="scanned"?-1:1);sortK=k;render()});
 
 function filtered(){
-  const q=$("q").value.trim().toLowerCase(), fs=$("fStatus").value, fp=$("fPlan").value, fa=Number($("fAge").value)||0;
-  return rows.filter(r=>(!cat||r.cat===cat)&&(!fs||r.status===fs)&&(!fp||r.plan.kind===fp)&&(!fa||(r.age!=null&&r.age>fa))&&
-    (!q||[r.n,r.name,r.pc,r.addr,r.products].join(" ").toLowerCase().includes(q)));
+  const q=$("q").value.trim().toLowerCase(), fc=$("fCo").value, fs=$("fStatus").value, fp=$("fPlan").value, fa=Number($("fAge").value)||0;
+  return rows.filter(r=>(!cat||r.cat===cat)&&(!fc||r.co===fc)&&(!fs||r.status===fs)&&(!fp||r.plan.kind===fp)&&(!fa||(r.age!=null&&r.age>fa))&&
+    (!q||[r.n,r.co,r.name,r.pc,r.addr,r.products].join(" ").toLowerCase().includes(q)));
 }
 function sortVal(r,k){if(k==="plan")return r.plan.text;if(k==="cat")return Object.keys(CATS).indexOf(r.cat);const v=r[k];return v==null?(sortDir>0?Infinity:-Infinity):v}
 
 function render(){
-  const counts={};rows.forEach(r=>counts[r.cat]=(counts[r.cat]||0)+1);
-  $("tiles").innerHTML=`<button class="tile" data-cat="" aria-pressed="${!cat}" style="--c:var(--ink)"><b>${rows.length}</b><span>All orders</span><small>Open, routed, undelivered or scanned</small></button>`+
+  const fc=$("fCo").value, base=fc?rows.filter(r=>r.co===fc):rows;
+  const counts={};base.forEach(r=>counts[r.cat]=(counts[r.cat]||0)+1);
+  $("tiles").innerHTML=`<button class="tile" data-cat="" aria-pressed="${!cat}" style="--c:var(--ink)"><b>${base.length}</b><span>${fc?esc(fc):"All orders"}</span><small>Open, routed, undelivered or scanned</small></button>`+
     Object.entries(CATS).map(([k,v])=>`<button class="tile" data-cat="${k}" aria-pressed="${cat===k}" style="--c:${v.c}"><b>${counts[k]||0}</b><span>${v.label}</span><small>${v.hint}</small></button>`).join("");
   const list=filtered().sort((a,b)=>{const x=sortVal(a,sortK),y=sortVal(b,sortK);return (x>y?1:x<y?-1:0)*sortDir});
   $("count").textContent=list.length+" of "+rows.length+" orders";
@@ -188,6 +194,7 @@ function render(){
     const c=CATS[r.cat], pct=r.boxes?Math.round(100*r.scanned/r.boxes):0;
     const row=`<tr data-id="${r.id}" class="${openId===r.id?"open":""}">
       <td><span class="on">${esc(r.n)}</span></td>
+      <td style="white-space:nowrap">${esc(r.co||"")}</td>
       <td>${esc(r.name)}<span class="sub">${esc((r.addr||"").split(",").slice(-3,-2).join("").trim())}</span></td>
       <td style="white-space:nowrap">${esc(r.pc)}</td>
       <td><span class="st" style="color:${STATUS_C[r.status]||"#8a1c1c"}">${esc(r.status)}</span>${r.fails?`<span class="sub">${r.fails} failed attempt${r.fails>1?"s":""}</span>`:""}</td>
@@ -212,13 +219,13 @@ function detail(r){
 }
 $("body").addEventListener("click",e=>{if(e.target.closest("a"))return;const tr=e.target.closest("tr[data-id]");if(!tr)return;const id=Number(tr.dataset.id);openId=openId===id?null:id;render()});
 $("tiles").addEventListener("click",e=>{const b=e.target.closest(".tile");if(!b)return;cat=b.dataset.cat;render()});
-for(const id of ["q","fStatus","fPlan","fAge"])$(id).addEventListener("input",render);
+for(const id of ["q","fCo","fStatus","fPlan","fAge"])$(id).addEventListener("input",render);
 
 $("csvBtn").addEventListener("click",()=>{
-  const head=["Order","Customer","Postcode","Address","SmartRoutes status","Created","Age days","Boxes","Boxes scanned","Scan depot","Last scanned","Plan/route","Plan type","Depot status","Failed attempts","Products"];
+  const head=["Order","Company","Customer","Postcode","Address","SmartRoutes status","Created","Age days","Boxes","Boxes scanned","Scan depot","Last scanned","Plan/route","Plan type","Depot status","Failed attempts","Products"];
   const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
-  const lines=[head.map(q).join(",")].concat(filtered().map(r=>[r.n,r.name,r.pc,r.addr,r.status,r.created,r.age,r.boxes,r.scanned,r.scan_depot,r.last_scanned,r.plan.text,r.plan.kind,CATS[r.cat].label,r.fails,r.products].map(q).join(",")));
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/csv"}));a.download="viking-depot-status.csv";document.body.append(a);a.click();a.remove();
+  const lines=[head.map(q).join(",")].concat(filtered().map(r=>[r.n,r.co,r.name,r.pc,r.addr,r.status,r.created,r.age,r.boxes,r.scanned,r.scan_depot,r.last_scanned,r.plan.text,r.plan.kind,CATS[r.cat].label,r.fails,r.products].map(q).join(",")));
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/csv"}));a.download="depot-status.csv";document.body.append(a);a.click();a.remove();
 });
 
 async function load(){
