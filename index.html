@@ -108,6 +108,7 @@ h1{font-size:44px;line-height:1.02;margin:14px 0 6px;font-weight:800}
   </div>
   <div class="dock">
     <div class="side">
+      <button class="round" id="resBtn" aria-label="My results"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></button>
       <button class="round hide" id="torch" aria-pressed="false" aria-label="Torch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></button>
     </div>
     <button class="shutter" id="shutter" aria-label="Take photo"></button>
@@ -116,6 +117,37 @@ h1{font-size:44px;line-height:1.02;margin:14px 0 6px;font-weight:800}
     </div>
   </div>
   <input type="file" accept="image/*" capture="environment" id="fallback" class="hide">
+</section>
+
+<!-- 4. My results -->
+<style>
+.rtop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rtop h1{margin:10px 0 2px}
+.back{min-height:48px;padding:8px 16px;border-radius:12px;border:3px solid var(--ink);background:var(--card);font-weight:700}
+.wait{margin:6px 0 16px;padding:10px 14px;border-radius:12px;background:#fff3e8;border:2px solid var(--orange);font-weight:600}
+.batch{background:var(--card);border:3px solid var(--ink);border-radius:16px;margin:0 0 18px;overflow:hidden}
+.bhead{padding:12px 16px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.bhead b{font-family:"Barlow Condensed";font-size:24px;font-weight:800;line-height:1.1}
+.bhead span{color:var(--mute);font-size:14px}
+.bsum{padding:12px 16px 4px;margin:0}
+.bsec{padding:6px 16px 12px}
+.bsec h3{margin:8px 0 6px;font-family:"Barlow Condensed";font-size:19px;letter-spacing:.02em}
+.act{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #0001;cursor:pointer}
+.act input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:var(--teal)}
+.act.done span{text-decoration:line-through;color:var(--mute)}
+.ord{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding:10px 0;border-top:1px solid #0001}
+.ord b{font-family:"Barlow Condensed";font-size:20px}
+.pill{justify-self:start;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;color:#fff;background:var(--teal)}
+.pill.warn{background:var(--red)}.pill.part{background:var(--orange)}.pill.fail{background:var(--blue)}
+.ord small{grid-column:1/-1;color:var(--mute);font-size:14px}
+.empty{color:var(--mute);padding:20px 0}
+</style>
+<section class="page hide" id="vRes">
+  <div class="rtop"><h1>My results</h1><button class="back" id="resBack">Camera</button></div>
+  <p class="lead" id="resWho"></p>
+  <div class="wait hide" id="resWait"></div>
+  <div id="resList"><p class="empty">Loading…</p></div>
+  <button class="link" id="resRefresh">Refresh</button>
 </section>
 
 <script>
@@ -137,7 +169,8 @@ let sentToday=Number(ls.get("lsw.sent."+new Date().toDateString())||0);
 
 /* ---------- views ---------- */
 function go(v){
-  for(const id of ["vSign","vDepot","vCam"])$(id).classList.toggle("hide",id!==v);
+  for(const id of ["vSign","vDepot","vCam","vRes"])$(id).classList.toggle("hide",id!==v);
+  if(v==="vRes")loadResults();
   if(v==="vCam")startCam();else stopCam();
   if(v==="vDepot"){$("whoName").textContent=staff||"";renderDepots()}
 }
@@ -286,6 +319,36 @@ function render(){
   let q=0,f=0;for(const it of items.values()){if(it.state==="failed")f++;else q++}
   $("nQ").textContent=q;$("nS").textContent=sentToday;$("nF").textContent=f;$("fWrap").classList.toggle("hide",!f);
   $("lastN").textContent=q;$("lastN").classList.toggle("hide",!q);
+}
+
+/* ---------- my results (batches processed by the office) ---------- */
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtT=s=>{const d=new Date(s);return isNaN(d)?"":d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})};
+const fmtD=s=>{const d=new Date(s);if(isNaN(d))return "";const t=new Date();return d.toDateString()===t.toDateString()?"Today":d.toLocaleDateString([], {weekday:"short",day:"numeric",month:"short"})};
+const PILL={complete:["Complete",""],partial:["Boxes missing","part"],delivered_in_depot:["Marked delivered","warn"],back_in_depot:["Failed delivery","fail"],no_match:["No match","warn"]};
+const doneKey=(b,i)=>"lsw.done."+b+"."+i;
+$("resBtn").addEventListener("click",()=>go("vRes"));
+$("resBack").addEventListener("click",()=>go("vCam"));
+$("resRefresh").addEventListener("click",loadResults);
+$("resList").addEventListener("change",e=>{const c=e.target;if(c.type!=="checkbox")return;ls.set(doneKey(c.dataset.b,c.dataset.i),c.checked?"1":null);c.closest(".act").classList.toggle("done",c.checked)});
+async function loadResults(){
+  $("resWho").textContent="Labels scanned by "+(staff||"you")+", checked against SmartRoutes.";
+  const list=$("resList");
+  if(SCRIPT_URL.startsWith("PASTE")){list.innerHTML='<p class="empty">Not connected yet.</p>';return}
+  list.innerHTML='<p class="empty">Loading…</p>';
+  try{
+    const r=await fetch(SCRIPT_URL+"?code="+encodeURIComponent(code)+"&action=mine&staff="+encodeURIComponent(staff)).then(x=>x.json());
+    if(!r.ok)throw new Error(r.error);
+    const w=$("resWait");w.classList.toggle("hide",!r.waiting);w.textContent=r.waiting+" photo"+(r.waiting===1?" is":"s are")+" waiting to be checked. Results will appear here.";
+    if(!r.batches.length){list.innerHTML='<p class="empty">No results yet. Once the office processes your photos, each batch will show here with anything you need to do.</p>';return}
+    list.innerHTML=r.batches.map(b=>{
+      const acts=(b.actions||[]).map((a,i)=>{const d=ls.get(doneKey(b.batch_id,i))==="1";return `<label class="act${d?" done":""}"><input type="checkbox" data-b="${esc(b.batch_id)}" data-i="${i}"${d?" checked":""}><span>${esc(a)}</span></label>`}).join("");
+      const ords=(b.orders||[]).map(o=>{const p=PILL[o.flag]||PILL.complete;return `<div class="ord"><b>${esc(o.order_number)}</b><span class="pill ${p[1]}">${esc(p[0])}</span><small>${esc(o.postcode)} · ${esc(o.boxes)}${o.note?" · "+esc(o.note):""}</small></div>`}).join("");
+      return `<article class="batch"><div class="bhead"><b>${esc(fmtD(b.first_taken))} ${esc(fmtT(b.first_taken))}–${esc(fmtT(b.last_taken))}</b><span>${esc(b.depot)} · ${esc(b.photos)} photos · ${esc((b.orders||[]).length)} orders</span></div>
+        <p class="bsum">${esc(b.summary)}</p>
+        ${acts?`<div class="bsec"><h3>Your actions</h3>${acts}</div>`:""}
+        <div class="bsec"><h3>Orders</h3>${ords}</div></article>`}).join("");
+  }catch(e){list.innerHTML='<p class="empty">Couldn\'t load results. Check your signal and tap Refresh.</p>'}
 }
 
 /* ---------- start ---------- */
