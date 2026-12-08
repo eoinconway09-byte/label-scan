@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e9384">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Label Scan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f3ef;--card:#fff;--ink:#111;--mute:#5d6463;--teal:#0e9384;--orange:#ff6a13;--red:#d22d2d;--blue:#1d5fd1}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+.hide{display:none!important}
+.page{max-width:520px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 18px 32px}
+.bars{height:40px;background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 5px,var(--ink) 5px 6px,transparent 6px 10px,var(--ink) 10px 14px,transparent 14px 16px,var(--ink) 16px 17px,transparent 17px 21px);border-radius:4px}
+h1{font-size:44px;line-height:1.02;margin:14px 0 6px;font-weight:800}
+.lead{color:var(--mute);margin:0 0 20px}
+.field{display:block;margin:0 0 14px}
+.field span{display:block;font-weight:600;margin-bottom:4px}
+.field input{width:100%;font-size:18px;padding:12px 14px;border:3px solid var(--ink);border-radius:12px;background:var(--card);min-height:52px}
+.primary{width:100%;min-height:56px;border:0;border-radius:14px;background:var(--teal);color:#fff;font-family:"Barlow Condensed";font-weight:800;font-size:26px}
+.primary:disabled{opacity:.55}
+.err{color:var(--red);font-weight:600;min-height:24px;margin:8px 0 0}
+.depots{display:grid;gap:12px}
+.depots button{display:flex;justify-content:space-between;align-items:center;text-align:left;background:var(--card);border:3px solid var(--ink);border-radius:14px;padding:18px 20px;min-height:80px}
+.depots b{font-family:"Barlow Condensed";font-weight:800;font-size:34px;line-height:1}
+.depots small{color:var(--mute)}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;padding:12px 0;min-height:44px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- 1. Sign in -->
+<section class="page hide" id="vSign">
+  <div class="bars" aria-hidden="true"></div>
+  <h1>Label Scan</h1>
+  <p class="lead">Sign in to start photographing labels.</p>
+  <form id="signForm" novalidate>
+    <label class="field"><span>Your name</span><input id="fName" autocomplete="name" required maxlength="40"></label>
+    <label class="field"><span>Access code</span><input id="fCode" type="password" autocomplete="current-password" required></label>
+    <button class="primary" id="signBtn">Sign in</button>
+    <p class="err" id="signErr" role="alert"></p>
+  </form>
+</section>
+
+<!-- 2. Depot -->
+<section class="page hide" id="vDepot">
+  <div class="bars" aria-hidden="true"></div>
+  <h1>Which depot?</h1>
+  <p class="lead">Every photo is tagged with this depot. You can change it from the camera screen.</p>
+  <div class="depots" id="depots"></div>
+  <button class="link" id="signOut">Not <span id="whoName"></span>? Sign out</button>
+</section>
+
+<!-- 3. Camera -->
+<style>
+#vCam{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column}
+.cbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;background:#0b0f0f}
+.chip{border:2px solid #fff3;background:#ffffff14;border-radius:999px;padding:6px 14px;min-height:44px;color:#fff;display:flex;align-items:center;gap:6px}
+.chip b{font-family:"Barlow Condensed";font-size:20px;font-weight:800}
+.counts{display:flex;gap:12px;font-size:13px;color:#cfd8d6}
+.counts b{font-family:"Barlow Condensed";font-size:22px;font-weight:800;color:#fff;margin-right:3px}
+.counts .q b{color:var(--orange)}.counts .s b{color:#4fd1bf}.counts .f b{color:#ff7b7b}
+.view{position:relative;flex:1;overflow:hidden;background:#000}
+.view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.guide{position:absolute;inset:14% 9%;border:3px solid #ffffffcc;border-radius:16px;box-shadow:0 0 0 2000px #0005;pointer-events:none}
+.guide::after{content:"Fill the frame with the label";position:absolute;left:0;right:0;bottom:-34px;text-align:center;font-size:14px;color:#fff}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.go{animation:fl .35s ease-out}
+@keyframes fl{0%{opacity:.8}100%{opacity:0}}
+.msg{position:absolute;left:16px;right:16px;top:40%;text-align:center;font-size:17px;line-height:1.4}
+.msg button{margin-top:14px;min-height:48px;padding:8px 18px;border-radius:12px;border:2px solid #fff;background:transparent;color:#fff;font-weight:600}
+.dock{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 18px max(18px,env(safe-area-inset-bottom));background:#0b0f0f}
+.shutter{width:84px;height:84px;border-radius:50%;border:5px solid #fff;background:var(--teal);box-shadow:inset 0 0 0 4px #0b0f0f;transition:transform .08s}
+.shutter:active{transform:scale(.92)}
+.side{display:flex;align-items:center;gap:10px}
+.side.r{justify-content:flex-end}
+.round{width:52px;height:52px;border-radius:50%;border:2px solid #fff4;background:#ffffff14;color:#fff;display:grid;place-items:center}
+.round[aria-pressed=true]{background:#ffd84d;color:#111;border-color:#ffd84d}
+.round svg{width:24px;height:24px}
+.last{width:52px;height:52px;border-radius:10px;border:2px solid #fff6;background:#222 center/cover no-repeat;position:relative}
+.last i{position:absolute;right:-6px;top:-6px;min-width:22px;height:22px;border-radius:11px;background:var(--orange);font:600 12px/22px Barlow;text-align:center;font-style:normal;padding:0 5px}
+.toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#000c;border-radius:999px;padding:6px 14px;font-size:14px;white-space:nowrap}
+</style>
+<section id="vCam" class="hide" aria-label="Camera">
+  <div class="cbar">
+    <button class="chip" id="depotChip" aria-label="Change depot"><b id="depotName"></b></button>
+    <div class="counts" aria-live="polite">
+      <span class="q"><b id="nQ">0</b>waiting</span>
+      <span class="s"><b id="nS">0</b>sent</span>
+      <span class="f hide" id="fWrap"><b id="nF">0</b>failed</span>
+    </div>
+  </div>
+  <div class="view" id="view">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="guide" aria-hidden="true"></div>
+    <div class="flash" id="flash"></div>
+    <div class="msg hide" id="camMsg"></div>
+    <div class="toast hide" id="toast"></div>
+  </div>
+  <div class="dock">
+    <div class="side">
+      <button class="round hide" id="torch" aria-pressed="false" aria-label="Torch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></button>
+    </div>
+    <button class="shutter" id="shutter" aria-label="Take photo"></button>
+    <div class="side r">
+      <div class="last" id="last" aria-label="Photos waiting to send"><i id="lastN" class="hide">0</i></div>
+    </div>
+  </div>
+  <input type="file" accept="image/*" capture="environment" id="fallback" class="hide">
+</section>
+
+<script>
+{
+/* ======== CONFIG: paste your Apps Script Web app URL here ======== */
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz3NUo7LIokBVAZGF0tyC_EJ-QTWP2yjO7rcW2_4sSkY-GCFMqAJzWNlZOJ7FxWVtsL6A/exec";
+/* ================================================================ */
+
+const DEPOTS=[{n:"Cookstown",d:"Co. Tyrone"},{n:"Dublin",d:"Slade, Co. Dublin"},{n:"Cashel",d:"Co. Tipperary"}];
+const MAX_EDGE=1800, QUALITY=0.82, PARALLEL=2;
+const $=id=>document.getElementById(id);
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
+
+let staff=ls.get("lsw.name"), code=ls.get("lsw.code"), depot=ls.get("lsw.depot");
+let stream=null, track=null, fix=null, wake=null;
+const items=new Map(); let active=0;
+let sentToday=Number(ls.get("lsw.sent."+new Date().toDateString())||0);
+
+/* ---------- views ---------- */
+function go(v){
+  for(const id of ["vSign","vDepot","vCam"])$(id).classList.toggle("hide",id!==v);
+  if(v==="vCam")startCam();else stopCam();
+  if(v==="vDepot"){$("whoName").textContent=staff||"";renderDepots()}
+}
+function route(){ if(!staff||!code)go("vSign"); else if(!depot)go("vDepot"); else go("vCam"); }
+
+/* ---------- API ---------- */
+async function api(body){
+  const r=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error("http "+r.status);
+  return r.json();
+}
+
+/* ---------- sign in ---------- */
+$("signForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const n=$("fName").value.trim(), c=$("fCode").value.trim();
+  if(!n||!c){$("signErr").textContent="Enter your name and the access code.";return}
+  if(SCRIPT_URL.startsWith("PASTE")){$("signErr").textContent="This app hasn't been connected to Google Drive yet.";return}
+  $("signBtn").disabled=true;$("signErr").textContent="";
+  try{
+    const res=await api({code:c,ping:true});
+    if(!res.ok){$("signErr").textContent=res.error==="bad_code"?"That access code isn't right.":"Couldn't sign in: "+res.error;return}
+    staff=n;code=c;ls.set("lsw.name",n);ls.set("lsw.code",c);route();
+  }catch(err){$("signErr").textContent="No connection. Check your signal and try again."}
+  finally{$("signBtn").disabled=false}
+});
+$("signOut").addEventListener("click",()=>{ls.set("lsw.code",null);code=null;$("fName").value=staff||"";route()});
+
+/* ---------- depot ---------- */
+function renderDepots(){
+  $("depots").innerHTML=DEPOTS.map(d=>`<button data-d="${d.n}"><b>${d.n}</b><small>${d.d}</small></button>`).join("");
+}
+$("depots").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;depot=b.dataset.d;ls.set("lsw.depot",depot);route()});
+$("depotChip").addEventListener("click",()=>go("vDepot"));
+
+/* ---------- camera ---------- */
+async function startCam(){
+  $("depotName").textContent=depot;
+  render();
+  if(stream)return;
+  $("camMsg").classList.add("hide");
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:2560},height:{ideal:1440}}});
+    $("video").srcObject=stream;
+    track=stream.getVideoTracks()[0];
+    try{const caps=track.getCapabilities?track.getCapabilities():{};$("torch").classList.toggle("hide",!caps.torch);
+      if(caps.focusMode&&caps.focusMode.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{})}catch(e){}
+  }catch(err){
+    stream=null;
+    const m=$("camMsg");m.classList.remove("hide");
+    m.innerHTML="";const p=document.createElement("div");
+    p.textContent=err&&err.name==="NotAllowedError"?"Camera access was blocked. Allow the camera for this site in your browser settings, or use the phone's camera instead.":"The live camera isn't available on this phone. Use the phone's camera instead.";
+    const b=document.createElement("button");b.textContent="Open phone camera";b.onclick=()=>$("fallback").click();
+    m.append(p,b);
+  }
+  startGps();
+  try{if(navigator.wakeLock)wake=await navigator.wakeLock.request("screen")}catch(e){}
+}
+function stopCam(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;track=null}
+  try{wake&&wake.release()}catch(e){}wake=null;
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)stopCam();else if(!$("vCam").classList.contains("hide"))startCam();
+});
+$("torch").addEventListener("click",async()=>{
+  const on=$("torch").getAttribute("aria-pressed")!=="true";
+  try{await track.applyConstraints({advanced:[{torch:on}]});$("torch").setAttribute("aria-pressed",on)}catch(e){}
+});
+
+/* ---------- location (kept fresh in the background) ---------- */
+let gpsWatch=null;
+function startGps(){
+  if(gpsWatch!=null||!navigator.geolocation)return;
+  gpsWatch=navigator.geolocation.watchPosition(p=>{fix={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy),t:Date.now()}},()=>{},{enableHighAccuracy:true,maximumAge:30000,timeout:20000});
+}
+const freshFix=()=>fix&&Date.now()-fix.t<120000?fix:null;
+
+/* ---------- capture ---------- */
+function toBlob(canvas){return new Promise(r=>canvas.toBlob(r,"image/jpeg",QUALITY))}
+function draw(src,w,h){
+  const s=Math.min(1,MAX_EDGE/Math.max(w,h));const c=document.createElement("canvas");
+  c.width=Math.round(w*s);c.height=Math.round(h*s);c.getContext("2d").drawImage(src,0,0,c.width,c.height);return c;
+}
+async function shoot(){
+  const v=$("video");
+  if(!stream||!v.videoWidth){$("fallback").click();return}
+  const fl=$("flash");fl.classList.remove("go");void fl.offsetWidth;fl.classList.add("go");
+  try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}
+  const blob=await toBlob(draw(v,v.videoWidth,v.videoHeight));
+  if(blob)enqueue(blob);
+}
+$("shutter").addEventListener("click",shoot);
+document.addEventListener("keydown",e=>{if((e.code==="Space"||e.code==="Enter"||e.code==="VolumeUp")&&!$("vCam").classList.contains("hide")&&e.target.tagName!=="INPUT"){e.preventDefault();shoot()}});
+$("fallback").addEventListener("change",async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{const bmp=await createImageBitmap(f,{imageOrientation:"from-image"});const b=await toBlob(draw(bmp,bmp.width,bmp.height));enqueue(b||f)}catch(err){enqueue(f)}
+});
+
+/* ---------- queue (IndexedDB so nothing is lost if the page closes) ---------- */
+let idb=null;
+function openIdb(){return new Promise(res=>{try{const r=indexedDB.open("labelscanweb",1);r.onupgradeneeded=()=>r.result.createObjectStore("q",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+function idbDo(mode,fn){return new Promise(res=>{if(!idb)return res(null);try{const t=idb.transaction("q",mode);const q=fn(t.objectStore("q"));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>res(null)}catch(e){res(null)}})}
+const idbPut=it=>idbDo("readwrite",s=>s.put({id:it.id,blob:it.blob,depot:it.depot,staff:it.staff,takenAt:it.takenAt,lat:it.lat,lng:it.lng,acc:it.acc}));
+const idbDel=id=>idbDo("readwrite",s=>s.delete(id));
+const idbAll=()=>idbDo("readonly",s=>s.getAll());
+
+function enqueue(blob){
+  const f=freshFix();
+  const it={id:uid(),blob,depot,staff,takenAt:Date.now(),lat:f?f.lat:null,lng:f?f.lng:null,acc:f?f.acc:null,state:"queued",tries:0};
+  items.set(it.id,it);idbPut(it);
+  const u=URL.createObjectURL(blob);const l=$("last");const old=l.dataset.u;l.style.backgroundImage=`url("${u}")`;l.dataset.u=u;if(old)URL.revokeObjectURL(old);
+  render();pump();
+}
+function b64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)})}
+
+function pump(){
+  if(!code||SCRIPT_URL.startsWith("PASTE")||navigator.onLine===false)return;
+  for(const it of items.values()){
+    if(active>=PARALLEL)break;
+    if(it.state==="queued"||(it.state==="retry"&&Date.now()>=it.next))send(it);
+  }
+}
+async function send(it){
+  active++;it.state="sending";render();
+  try{
+    const res=await api({code,id:it.id,depot:it.depot,staff:it.staff,takenAt:it.takenAt,lat:it.lat,lng:it.lng,acc:it.acc,image:await b64(it.blob)});
+    if(res.ok){items.delete(it.id);await idbDel(it.id);sentToday++;ls.set("lsw.sent."+new Date().toDateString(),sentToday)}
+    else if(res.error==="bad_code"){it.state="queued";code=null;ls.set("lsw.code",null);toast("Access code changed. Sign in again.");route()}
+    else throw new Error(res.error);
+  }catch(e){
+    it.tries++;
+    if(it.tries>=8){it.state="failed"}
+    else{it.state="retry";const wait=Math.min(60000,2000*2**it.tries);it.next=Date.now()+wait;setTimeout(pump,wait+50)}
+  }
+  active--;render();pump();
+}
+$("fWrap").addEventListener("click",()=>{for(const it of items.values())if(it.state==="failed"){it.state="queued";it.tries=0}render();pump()});
+addEventListener("online",()=>{toast("Back online, sending…");pump()});
+addEventListener("offline",()=>toast("No signal. Photos are saved and will send later."));
+addEventListener("beforeunload",e=>{if([...items.values()].some(i=>i.state!=="failed")){e.preventDefault();e.returnValue=""}});
+
+let tt=null;
+function toast(t){const el=$("toast");el.textContent=t;el.classList.remove("hide");clearTimeout(tt);tt=setTimeout(()=>el.classList.add("hide"),3500)}
+function render(){
+  let q=0,f=0;for(const it of items.values()){if(it.state==="failed")f++;else q++}
+  $("nQ").textContent=q;$("nS").textContent=sentToday;$("nF").textContent=f;$("fWrap").classList.toggle("hide",!f);
+  $("lastN").textContent=q;$("lastN").classList.toggle("hide",!q);
+}
+
+/* ---------- start ---------- */
+if(staff)$("fName").value=staff;
+route();
+(async()=>{
+  idb=await openIdb();
+  const saved=await idbAll();
+  if(saved)for(const s of saved)if(!items.has(s.id))items.set(s.id,{...s,state:"queued",tries:0});
+  render();pump();
+})();
+}
+</script>
+</body>
+</html>
