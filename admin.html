@@ -139,7 +139,8 @@ function classify(o){
 function planInfo(o){
   const drv=(o.plans||[]).filter(p=>!holding(p)), hold=(o.plans||[]).filter(holding);
   let kind="none",text="";
-  if(o.route&&o.route.dispatched){kind="driver";text="On route "+fmtDay(o.route.date)+(o.route.vehicle?" · "+o.route.vehicle:"")}
+  const rtLive=o.route&&o.route.dispatched&&!o.route.done&&days(o.route.date)!=null&&days(o.route.date)<=0;
+  if(rtLive){kind="driver";text="On route "+fmtDay(o.route.date)+(o.route.vehicle?" · "+o.route.vehicle:"")}
   else if(drv.length){kind="driver";const p=drv.sort((a,b)=>a.date<b.date?-1:1)[0];text=p.name+" ("+fmtDay(p.date)+")"}
   else if(hold.length){kind="holding";text=hold[0].name}
   return {kind,text,more:(o.plans||[]).length>1?(o.plans.length-1)+" more":""};
@@ -201,7 +202,7 @@ function render(){
 function detail(r){
   const plans=(r.plans||[]).map(p=>`<li>${esc(p.name)} <span class="sub">${esc(fmtDay(p.date))}${holding(p)?" · holding":""}</span></li>`).join("")||"<li>Not in any plan</li>";
   const sc=r.scansList.map(s=>`<li>${esc(fmtTs(s.taken_at))} · ${esc(s.depot)} · ${esc(s.staff)}<span class="sub">${esc(s.notes)}${s.file_url&&/^https:\/\//.test(s.file_url)?` · <a href="${esc(s.file_url)}" target="_blank" rel="noopener">photo</a>`:""}</span></li>`).join("")||"<li>No labels scanned</li>";
-  const rt=r.route?`<p><b>Route:</b> ${esc(fmtDay(r.route.date))}${r.route.vehicle?" · "+esc(r.route.vehicle):""} · ${r.route.dispatched?"dispatched":"draft"}</p>`:"";
+  const rt=r.route?`<p><b>${days(r.route.date)>0?"Last route":"Route"}:</b> ${esc(fmtDay(r.route.date))}${r.route.vehicle?" · "+esc(r.route.vehicle):""} · ${r.route.done===1?"delivered":r.route.done===-1?"failed":r.route.dispatched?"dispatched":"draft"}</p>`:"";
   return `<tr class="det"><td colspan="${COLS.length}"><div class="dg">
     <div><h3>Delivery</h3><p>${esc(r.addr)}</p><p><b>Products:</b> ${esc(r.products||"–")}</p><p><b>Boxes:</b> ${r.boxes}${r.weight?" · "+esc(r.weight)+" kg":""}</p>
       <p><a href="https://app.smartroutes.io/orders/${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Open in SmartRoutes</a></p></div>
