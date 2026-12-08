@@ -54,9 +54,14 @@ h1{font-size:44px;line-height:1.02;margin:14px 0 6px;font-weight:800}
 <!-- 2. Depot -->
 <section class="page hide" id="vDepot">
   <div class="bars" aria-hidden="true"></div>
-  <h1>Which depot?</h1>
-  <p class="lead">Every photo is tagged with this depot. You can change it from the camera screen.</p>
-  <div class="depots" id="depots"></div>
+  <h1>Depot code</h1>
+  <p class="lead">Enter the code for the depot you are in. Every photo is tagged with this depot.</p>
+  <form id="depotForm" novalidate>
+    <label class="field"><span>Depot code</span><input id="fDepot" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="e.g. ABCD1"></label>
+    <button class="primary" id="depotBtn">Confirm depot</button>
+    <p class="err" id="depotErr" role="alert"></p>
+  </form>
+  <div class="depotOk hide" id="depotOk"></div>
   <button class="link" id="signOut">Not <span id="whoName"></span>? Sign out</button>
 </section>
 
@@ -156,13 +161,13 @@ h1{font-size:44px;line-height:1.02;margin:14px 0 6px;font-weight:800}
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz3NUo7LIokBVAZGF0tyC_EJ-QTWP2yjO7rcW2_4sSkY-GCFMqAJzWNlZOJ7FxWVtsL6A/exec";
 /* ================================================================ */
 
-const DEPOTS=[{n:"Cookstown",d:"Co. Tyrone"},{n:"Dublin",d:"Slade, Co. Dublin"},{n:"Cashel",d:"Co. Tipperary"}];
+const DEPOT_CODES={COOK1:"Cookstown",DUB2:"Dublin",CASH3:"Cashel"};
 const MAX_EDGE=1800, QUALITY=0.82, PARALLEL=2;
 const $=id=>document.getElementById(id);
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 
-let staff=ls.get("lsw.name"), code=ls.get("lsw.code"), depot=ls.get("lsw.depot");
+let staff=ls.get("lsw.name"), code=ls.get("lsw.code"), depot=ls.get("lsw.depot2");
 let stream=null, track=null, fix=null, wake=null;
 const items=new Map(); let active=0;
 let sentToday=Number(ls.get("lsw.sent."+new Date().toDateString())||0);
@@ -172,7 +177,7 @@ function go(v){
   for(const id of ["vSign","vDepot","vCam","vRes"])$(id).classList.toggle("hide",id!==v);
   if(v==="vRes")loadResults();
   if(v==="vCam")startCam();else stopCam();
-  if(v==="vDepot"){$("whoName").textContent=staff||"";renderDepots()}
+  if(v==="vDepot"){$("whoName").textContent=staff||"";$("fDepot").value="";$("depotErr").textContent="";setTimeout(()=>{try{$("fDepot").focus()}catch(e){}},50)}
 }
 function route(){ if(!staff||!code)go("vSign"); else if(!depot)go("vDepot"); else go("vCam"); }
 
@@ -200,10 +205,14 @@ $("signForm").addEventListener("submit",async e=>{
 $("signOut").addEventListener("click",()=>{ls.set("lsw.code",null);code=null;$("fName").value=staff||"";route()});
 
 /* ---------- depot ---------- */
-function renderDepots(){
-  $("depots").innerHTML=DEPOTS.map(d=>`<button data-d="${d.n}"><b>${d.n}</b><small>${d.d}</small></button>`).join("");
-}
-$("depots").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;depot=b.dataset.d;ls.set("lsw.depot",depot);route()});
+$("depotForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const c=$("fDepot").value.replace(/\s+/g,"").toUpperCase();
+  if(!c){$("depotErr").textContent="Enter your depot code.";return}
+  const d=DEPOT_CODES[c];
+  if(!d){$("depotErr").textContent="That depot code isn't recognised. Check with your supervisor.";$("fDepot").select();return}
+  depot=d;ls.set("lsw.depot2",depot);toast("Depot set: "+depot);route();
+});
 $("depotChip").addEventListener("click",()=>go("vDepot"));
 
 /* ---------- camera ---------- */
