@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Viking Depot Status</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Planner portal: Viking orders vs label scans. Same look as the scanner app. */
+:root{--bg:#f4f3ef;--card:#fff;--ink:#111;--mute:#5d6463;--line:#dedbd2;--teal:#0e9384;--orange:#ff6a13;--red:#d22d2d;--blue:#1d5fd1;--grey:#8a918f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.hide{display:none!important}
+.wrap{max-width:1400px;margin:0 auto;padding:18px clamp(12px,3vw,28px) 40px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- sign in -->
+<style>
+#vSign{max-width:420px;margin:12vh auto;padding:0 18px}
+.bars{height:36px;background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 5px,var(--ink) 5px 6px,transparent 6px 10px,var(--ink) 10px 14px,transparent 14px 16px,var(--ink) 16px 17px,transparent 17px 21px);border-radius:4px}
+#vSign h1{font-size:40px;line-height:1.05;margin:14px 0 6px}
+#vSign p{color:var(--mute);margin:0 0 18px}
+.field input{width:100%;font-size:18px;padding:12px 14px;border:3px solid var(--ink);border-radius:12px;background:var(--card)}
+.primary{width:100%;margin-top:12px;min-height:52px;border:0;border-radius:12px;background:var(--teal);color:#fff;font-family:"Barlow Condensed";font-weight:800;font-size:24px}
+.err{color:var(--red);font-weight:600;min-height:22px;margin:8px 0 0}
+</style>
+<section id="vSign" class="hide">
+  <div class="bars" aria-hidden="true"></div>
+  <h1>Viking depot status</h1>
+  <p>Planner view of Viking orders and label scans.</p>
+  <form id="signForm" novalidate>
+    <label class="field"><input id="fCode" type="password" placeholder="Planner code" autocomplete="current-password"></label>
+    <button class="primary" id="signBtn">Open</button>
+    <p class="err" id="signErr" role="alert"></p>
+  </form>
+</section>
+
+<!-- portal -->
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 20px;border-bottom:3px solid var(--ink);padding-bottom:10px}
+.top h1{margin:0;font-size:clamp(28px,3.4vw,40px);line-height:1.05;font-weight:800}
+.meta{color:var(--mute);font-size:14px}
+.tb{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:2px solid var(--ink);background:var(--card);border-radius:10px;padding:7px 14px;min-height:40px;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.tile{text-align:left;background:var(--card);border:2px solid var(--line);border-left:8px solid var(--c,var(--ink));border-radius:12px;padding:10px 12px}
+.tile[aria-pressed=true]{border-color:var(--ink);border-left-color:var(--c,var(--ink));box-shadow:0 0 0 2px var(--ink) inset}
+.tile b{display:block;font-family:"Barlow Condensed";font-size:34px;font-weight:800;line-height:1}
+.tile span{font-weight:600}
+.tile small{display:block;color:var(--mute);font-size:13px;line-height:1.3;margin-top:2px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.filters input,.filters select{border:2px solid var(--ink);border-radius:10px;padding:7px 10px;background:var(--card);min-height:40px}
+.filters input{flex:1 1 240px}
+.count{color:var(--mute);font-size:14px;margin-left:auto}
+</style>
+<section id="vMain" class="wrap hide">
+  <header class="top">
+    <div><h1>Viking orders: depot status</h1><div class="meta" id="meta"></div></div>
+    <div class="tb"><button class="btn" id="csvBtn">Download CSV</button><button class="btn" id="reload">Reload</button><button class="btn" id="out">Sign out</button></div>
+  </header>
+  <div class="tiles" id="tiles"></div>
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search order, customer, postcode, product">
+    <select id="fStatus" aria-label="SmartRoutes status"><option value="">All SmartRoutes statuses</option></select>
+    <select id="fPlan" aria-label="Plan"><option value="">Any plan</option><option value="driver">On a driver plan/route</option><option value="holding">Holding plan only</option><option value="none">Not in a plan</option></select>
+    <select id="fAge" aria-label="Age"><option value="">Any age</option><option value="7">Over 7 days old</option><option value="14">Over 14 days old</option><option value="30">Over 30 days old</option></select>
+    <span class="count" id="count"></span>
+  </div>
+
+<style>
+.tw{background:var(--card);border:2px solid var(--ink);border-radius:14px;overflow:auto;max-height:calc(100vh - 140px)}
+table{border-collapse:collapse;width:100%;min-width:1040px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:#111;color:#fff;font-weight:600;font-size:13px;white-space:nowrap;cursor:pointer;user-select:none;z-index:1}
+th[aria-sort=ascending]::after{content:" ▲"}th[aria-sort=descending]::after{content:" ▼"}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#f7f6f1}
+tbody tr.open{background:#eef7f5}
+td.num{text-align:right;white-space:nowrap}
+.on{font-family:"Barlow Condensed";font-size:18px;font-weight:800;white-space:nowrap}
+.sub{display:block;color:var(--mute);font-size:13px}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;color:#fff;background:var(--c);white-space:nowrap}
+.st{display:inline-block;font-size:12px;font-weight:700;border:1.5px solid currentColor;border-radius:6px;padding:0 6px;white-space:nowrap}
+.bx{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.bar{width:70px;height:8px;border-radius:4px;background:#e7e4dc;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c,var(--teal))}
+.det td{background:#fbfaf6;cursor:default;padding:14px 16px}
+.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 24px}
+.dg h3{margin:0 0 4px;font-family:"Barlow Condensed";font-size:18px}
+.dg p{margin:0 0 4px}
+.scans{margin:0;padding:0;list-style:none}
+.scans li{padding:4px 0;border-bottom:1px dashed var(--line)}
+a{color:var(--blue)}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+</style>
+  <div class="tw"><table><thead><tr id="hdr"></tr></thead><tbody id="body"></tbody></table></div>
+  <p class="meta" style="margin-top:10px">SmartRoutes data is a snapshot. Ask Claude to “refresh the planner portal” to update it. Scans and batch results are live.</p>
+</section>
+
+<script>
+{
+const SCRIPT_URL="https://script.google.com/macros/s/AKfycbz3NUo7LIokBVAZGF0tyC_EJ-QTWP2yjO7rcW2_4sSkY-GCFMqAJzWNlZOJ7FxWVtsL6A/exec";
+const $=id=>document.getElementById(id);
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let code=ls.get("lsa.code"), data=null, rows=[], sortK="age", sortDir=-1, cat="", openId=null;
+
+const CATS={
+  ready:{label:"Ready to plan",c:"var(--teal)",hint:"All boxes scanned in depot"},
+  failed_back:{label:"Failed delivery back",c:"var(--blue)",hint:"Undelivered, boxes scanned in depot"},
+  partial:{label:"Boxes missing",c:"var(--orange)",hint:"Some boxes scanned, not all"},
+  not_seen:{label:"Not scanned",c:"var(--grey)",hint:"Open, but no label scanned yet"},
+  check:{label:"Check status",c:"var(--red)",hint:"Delivered/cancelled in SmartRoutes but in depot"}
+};
+const STATUS_C={OPEN:"#0a6f63",ROUTED:"#1d5fd1",UNDELIVERED:"#b45309",DELIVERED:"#5d6463"};
+const holding=p=>/viking|total contract/i.test(p.name||"");
+const today=new Date(); today.setHours(0,0,0,0);
+const days=d=>{if(!d)return null;const t=new Date(d+"T00:00:00");return isNaN(t)?null:Math.round((today-t)/864e5)};
+const fmtDay=d=>{if(!d)return "";const t=new Date(d+"T00:00:00");return isNaN(t)?d:t.toLocaleDateString([], {day:"numeric",month:"short"})};
+const fmtTs=s=>{const t=new Date(s);return isNaN(t)?"":t.toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})};
+
+function classify(o){
+  const sc=Math.min(o.scan_count||0,o.boxes||0||o.scan_count), st=o.status;
+  if(sc>0&&(st==="DELIVERED"||/cancel/i.test(st)))return "check";
+  if(sc>0&&st==="UNDELIVERED")return "failed_back";
+  if(sc>0&&o.boxes&&sc>=o.boxes)return "ready";
+  if(sc>0)return "partial";
+  return "not_seen";
+}
+function planInfo(o){
+  const drv=(o.plans||[]).filter(p=>!holding(p)), hold=(o.plans||[]).filter(holding);
+  let kind="none",text="";
+  if(o.route&&o.route.dispatched){kind="driver";text="On route "+fmtDay(o.route.date)+(o.route.vehicle?" · "+o.route.vehicle:"")}
+  else if(drv.length){kind="driver";const p=drv.sort((a,b)=>a.date<b.date?-1:1)[0];text=p.name+" ("+fmtDay(p.date)+")"}
+  else if(hold.length){kind="holding";text=hold[0].name}
+  return {kind,text,more:(o.plans||[]).length>1?(o.plans.length-1)+" more":""};
+}
+
+function build(){
+  const byOrder={};
+  for(const s of data.scans||[]){if(s.status!=="matched"||!s.order_number)continue;(byOrder[s.order_number]=byOrder[s.order_number]||[]).push(s)}
+  rows=(data.snapshot?.orders||[]).map(o=>{
+    const p=planInfo(o);
+    const sc=byOrder[o.n]||[];
+    const last=sc.map(s=>s.taken_at).sort().pop();
+    return {...o,cat:classify(o),plan:p,age:days(o.created),scansList:sc.sort((a,b)=>a.taken_at<b.taken_at?-1:1),lastScanTs:last||"",scanned:Math.min(o.scan_count||0,o.boxes||o.scan_count||0)};
+  });
+  const sts=[...new Set(rows.map(r=>r.status))].sort();
+  $("fStatus").innerHTML='<option value="">All SmartRoutes statuses</option>'+sts.map(s=>`<option>${esc(s)}</option>`).join("");
+  const g=data.snapshot?.generated_at, lastScan=(data.scans||[]).map(s=>s.taken_at).sort().pop();
+  $("meta").textContent=`SmartRoutes snapshot ${g?fmtTs(g):"not loaded"} · latest scan ${lastScan?fmtTs(lastScan):"none"} · ${(data.scans||[]).filter(s=>s.status==="matched").length} labels matched`;
+  render();
+}
+
+const COLS=[
+  {k:"n",t:"Order"},{k:"name",t:"Customer"},{k:"pc",t:"Postcode"},{k:"status",t:"SmartRoutes"},
+  {k:"age",t:"Age",num:1},{k:"scanned",t:"Boxes in depot",num:1},{k:"last_scanned",t:"Last scanned"},{k:"plan",t:"Plan / route"},{k:"cat",t:"Depot status"}
+];
+$("hdr").innerHTML=COLS.map(c=>`<th data-k="${c.k}" scope="col">${c.t}</th>`).join("");
+$("hdr").addEventListener("click",e=>{const th=e.target.closest("th");if(!th)return;const k=th.dataset.k;sortDir=sortK===k?-sortDir:(k==="age"||k==="scanned"?-1:1);sortK=k;render()});
+
+function filtered(){
+  const q=$("q").value.trim().toLowerCase(), fs=$("fStatus").value, fp=$("fPlan").value, fa=Number($("fAge").value)||0;
+  return rows.filter(r=>(!cat||r.cat===cat)&&(!fs||r.status===fs)&&(!fp||r.plan.kind===fp)&&(!fa||(r.age!=null&&r.age>fa))&&
+    (!q||[r.n,r.name,r.pc,r.addr,r.products].join(" ").toLowerCase().includes(q)));
+}
+function sortVal(r,k){if(k==="plan")return r.plan.text;if(k==="cat")return Object.keys(CATS).indexOf(r.cat);const v=r[k];return v==null?(sortDir>0?Infinity:-Infinity):v}
+
+function render(){
+  const counts={};rows.forEach(r=>counts[r.cat]=(counts[r.cat]||0)+1);
+  $("tiles").innerHTML=`<button class="tile" data-cat="" aria-pressed="${!cat}" style="--c:var(--ink)"><b>${rows.length}</b><span>All orders</span><small>Open, routed, undelivered or scanned</small></button>`+
+    Object.entries(CATS).map(([k,v])=>`<button class="tile" data-cat="${k}" aria-pressed="${cat===k}" style="--c:${v.c}"><b>${counts[k]||0}</b><span>${v.label}</span><small>${v.hint}</small></button>`).join("");
+  const list=filtered().sort((a,b)=>{const x=sortVal(a,sortK),y=sortVal(b,sortK);return (x>y?1:x<y?-1:0)*sortDir});
+  $("count").textContent=list.length+" of "+rows.length+" orders";
+  for(const th of $("hdr").children)th.setAttribute("aria-sort",th.dataset.k===sortK?(sortDir>0?"ascending":"descending"):"none");
+  if(!list.length){$("body").innerHTML=`<tr><td colspan="${COLS.length}" class="empty">No orders match these filters.</td></tr>`;return}
+  $("body").innerHTML=list.map(r=>{
+    const c=CATS[r.cat], pct=r.boxes?Math.round(100*r.scanned/r.boxes):0;
+    const row=`<tr data-id="${r.id}" class="${openId===r.id?"open":""}">
+      <td><span class="on">${esc(r.n)}</span></td>
+      <td>${esc(r.name)}<span class="sub">${esc((r.addr||"").split(",").slice(-3,-2).join("").trim())}</span></td>
+      <td style="white-space:nowrap">${esc(r.pc)}</td>
+      <td><span class="st" style="color:${STATUS_C[r.status]||"#8a1c1c"}">${esc(r.status)}</span>${r.fails?`<span class="sub">${r.fails} failed attempt${r.fails>1?"s":""}</span>`:""}</td>
+      <td class="num">${r.age==null?"":r.age+"d"}<span class="sub">${esc(fmtDay(r.created))}</span></td>
+      <td><div class="bx"><div class="bar" style="--c:${c.c}"><i style="width:${pct}%"></i></div>${r.scanned}/${r.boxes}</div></td>
+      <td style="white-space:nowrap">${r.last_scanned?esc(fmtDay(r.last_scanned)):"–"}<span class="sub">${esc(r.scan_depot||"")}</span></td>
+      <td>${esc(r.plan.text||"–")}<span class="sub">${r.plan.kind==="holding"?"holding plan":r.plan.kind==="driver"?"":"not planned"}${r.plan.more?" · "+esc(r.plan.more):""}</span></td>
+      <td><span class="pill" style="--c:${c.c}">${c.label}</span></td></tr>`;
+    return row+(openId===r.id?detail(r):"");
+  }).join("");
+}
+function detail(r){
+  const plans=(r.plans||[]).map(p=>`<li>${esc(p.name)} <span class="sub">${esc(fmtDay(p.date))}${holding(p)?" · holding":""}</span></li>`).join("")||"<li>Not in any plan</li>";
+  const sc=r.scansList.map(s=>`<li>${esc(fmtTs(s.taken_at))} · ${esc(s.depot)} · ${esc(s.staff)}<span class="sub">${esc(s.notes)}${s.file_url&&/^https:\/\//.test(s.file_url)?` · <a href="${esc(s.file_url)}" target="_blank" rel="noopener">photo</a>`:""}</span></li>`).join("")||"<li>No labels scanned</li>";
+  const rt=r.route?`<p><b>Route:</b> ${esc(fmtDay(r.route.date))}${r.route.vehicle?" · "+esc(r.route.vehicle):""} · ${r.route.dispatched?"dispatched":"draft"}</p>`:"";
+  return `<tr class="det"><td colspan="${COLS.length}"><div class="dg">
+    <div><h3>Delivery</h3><p>${esc(r.addr)}</p><p><b>Products:</b> ${esc(r.products||"–")}</p><p><b>Boxes:</b> ${r.boxes}${r.weight?" · "+esc(r.weight)+" kg":""}</p>
+      <p><a href="https://app.smartroutes.io/orders/${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Open in SmartRoutes</a></p></div>
+    <div><h3>Plans</h3>${rt}<ul class="scans">${plans}</ul></div>
+    <div><h3>Label scans (${r.scansList.length} photos)</h3><ul class="scans">${sc}</ul></div>
+  </div></td></tr>`;
+}
+$("body").addEventListener("click",e=>{if(e.target.closest("a"))return;const tr=e.target.closest("tr[data-id]");if(!tr)return;const id=Number(tr.dataset.id);openId=openId===id?null:id;render()});
+$("tiles").addEventListener("click",e=>{const b=e.target.closest(".tile");if(!b)return;cat=b.dataset.cat;render()});
+for(const id of ["q","fStatus","fPlan","fAge"])$(id).addEventListener("input",render);
+
+$("csvBtn").addEventListener("click",()=>{
+  const head=["Order","Customer","Postcode","Address","SmartRoutes status","Created","Age days","Boxes","Boxes scanned","Scan depot","Last scanned","Plan/route","Plan type","Depot status","Failed attempts","Products"];
+  const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+  const lines=[head.map(q).join(",")].concat(filtered().map(r=>[r.n,r.name,r.pc,r.addr,r.status,r.created,r.age,r.boxes,r.scanned,r.scan_depot,r.last_scanned,r.plan.text,r.plan.kind,CATS[r.cat].label,r.fails,r.products].map(q).join(",")));
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/csv"}));a.download="viking-depot-status.csv";document.body.append(a);a.click();a.remove();
+});
+
+async function load(){
+  $("body").innerHTML=`<tr><td colspan="${COLS.length}" class="empty">Loading…</td></tr>`;
+  try{
+    const r=await fetch(SCRIPT_URL+"?action=portal&admin="+encodeURIComponent(code)).then(x=>x.json());
+    if(!r.ok){if(r.error==="bad_admin"){ls.set("lsa.code",null);code=null;show();$("signErr").textContent="That planner code isn't right.";return}throw new Error(r.error)}
+    data=r;build();
+  }catch(e){$("body").innerHTML=`<tr><td colspan="${COLS.length}" class="empty">Couldn't load data. Check your connection and press Reload.</td></tr>`}
+}
+function show(){$("vSign").classList.toggle("hide",!!code);$("vMain").classList.toggle("hide",!code);if(code)load()}
+$("signForm").addEventListener("submit",e=>{e.preventDefault();const c=$("fCode").value.trim();if(!c)return;code=c;ls.set("lsa.code",c);$("signErr").textContent="";show()});
+$("reload").addEventListener("click",load);
+$("out").addEventListener("click",()=>{ls.set("lsa.code",null);code=null;show()});
+show();
+}
+</script>
+</body>
+</html>
